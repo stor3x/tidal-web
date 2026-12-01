@@ -1,5 +1,9 @@
 /*
- * TIDAL for Samsung Tizen - TizenBrew "mods" module (injected script)
+ * TIDAL for Samsung Tizen - TizenBrew "mods" module (injected script) - v0.1.1
+ *
+ * v0.1.1: fewer script-generated events (native OK click, throttled key repeat,
+ * lighter page scan). This reduces how "robotic" this script looks to the site;
+ * it is NOT a way to hide the TV from the site's bot protection.
  *
  * Written in ES5 on purpose: older Tizen TVs ship an old Chromium.
  * Selectors marked UNVERIFIED were written from memory, not tested on a TV.
@@ -20,7 +24,10 @@
     zoomLevels: [1, 1.25, 1.5],   // YELLOW cycles through these (experimental)
     scrollStep: 320,              // px scrolled when no focusable element is left in a direction
     seekSeconds: 10,              // FF / REW
-    pointerScan: true,            // also treat cursor:pointer elements as focusable (slower, set false if laggy)
+    pointerScan: false,           // also treat cursor:pointer elements as focusable (heavier scan, needs synthetic clicks)
+    syntheticClick: false,        // if true, OK on a non-native element fires a script-generated click()
+    navMinIntervalMs: 120,        // held direction keys are handled at most this often
+    activateMinIntervalMs: 500,   // OK / media-key actions are handled at most this often
     focusable: 'a[href], button, input, select, textarea, summary, ' +
       '[role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="slider"], ' +
       '[tabindex]:not([tabindex="-1"])',
@@ -48,6 +55,8 @@
   var overlay = null;
   var toastTimer = null;
   var zoomIdx = 0;
+  var lastNavAt = 0;
+  var lastActivateAt = 0;
 
   /* ------------------------------------------------------------------ */
   /* Helpers                                                             */
@@ -109,6 +118,13 @@
     if (!el || !el.getAttribute) { return false; }
     return el.getAttribute('role') === 'slider' ||
       (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'range');
+  }
+
+  function activationAllowed() {
+    var now = Date.now();
+    if (now - lastActivateAt < CONFIG.activateMinIntervalMs) { return false; }
+    lastActivateAt = now;
+    return true;
   }
 
   function isNativelyFocusable(el) {
@@ -303,15 +319,15 @@
   function playPause(mode) { // 'toggle' | 'play' | 'pause'
     var m = mediaEl();
     var wantPlay = mode === 'play' ? true : (mode === 'pause' ? false : (m ? m.paused : true));
-    var btn = firstVisible(wantPlay ? CONFIG.ui.play : CONFIG.ui.pause);
     var p;
-    if (btn) { btn.click(); return; }
     if (m) {
       try {
         if (wantPlay) { p = m.play(); if (p && p.catch) { p.catch(function () {}); } }
         else { m.pause(); }
-      } catch (e) { /* ignore */ }
+        return;
+      } catch (e) { /* fall through to the UI button */ }
     }
+    clickFirst(wantPlay ? CONFIG.ui.play : CONFIG.ui.pause);
   }
 
   function clickFirst(selectors) {
@@ -361,15 +377,19 @@
     if (dir) {
       if ((dir === 'left' || dir === 'right') && (typing || isSlider(ae))) { return; }
       stop(e);
+      if (Date.now() - lastNavAt < CONFIG.navMinIntervalMs) { return; }   // swallow key-repeat bursts
+      lastNavAt = Date.now();
       move(dir, false);
       return;
     }
 
     if (code === KEY.ENTER) {
       if (typing) { return; }               // let the TV keyboard open
+      if (e.repeat || !activationAllowed()) { stop(e); return; }
       if (ae && ae !== document.body && ae !== document.documentElement) {
-        stop(e);
-        ae.click();
+        if (isNativelyFocusable(ae)) { return; }   // native Enter => a real (trusted) click
+        if (CONFIG.syntheticClick) { stop(e); ae.click(); }
+        else if (debugOn) { toast('OK on non-native element: ' + describe(ae) + '\n(set syntheticClick:true to click it)', true); }
       }
       return;
     }
@@ -381,13 +401,13 @@
       return;                               // at home: let Tizen close the app
     }
 
-    if (code === KEY.PLAYPAUSE) { stop(e); playPause('toggle'); return; }
-    if (code === KEY.PLAY)      { stop(e); playPause('play'); return; }
-    if (code === KEY.PAUSE || code === KEY.STOP) { stop(e); playPause('pause'); return; }
-    if (code === KEY.NEXT)      { stop(e); clickFirst(CONFIG.ui.next); return; }
-    if (code === KEY.PREV)      { stop(e); clickFirst(CONFIG.ui.previous); return; }
-    if (code === KEY.FF)        { stop(e); seek(CONFIG.seekSeconds); return; }
-    if (code === KEY.RW)        { stop(e); seek(-CONFIG.seekSeconds); return; }
+    if (code === KEY.PLAYPAUSE) { stop(e); if (activationAllowed()) { playPause('toggle'); } return; }
+    if (code === KEY.PLAY)      { stop(e); if (activationAllowed()) { playPause('play'); } return; }
+    if (code === KEY.PAUSE || code === KEY.STOP) { stop(e); if (activationAllowed()) { playPause('pause'); } return; }
+    if (code === KEY.NEXT)      { stop(e); if (activationAllowed()) { clickFirst(CONFIG.ui.next); } return; }
+    if (code === KEY.PREV)      { stop(e); if (activationAllowed()) { clickFirst(CONFIG.ui.previous); } return; }
+    if (code === KEY.FF)        { stop(e); if (activationAllowed()) { seek(CONFIG.seekSeconds); } return; }
+    if (code === KEY.RW)        { stop(e); if (activationAllowed()) { seek(-CONFIG.seekSeconds); } return; }
 
     if (code === KEY.RED)    { stop(e); window.location.href = CONFIG.homeUrl; return; }
     if (code === KEY.GREEN)  {
@@ -441,4 +461,3 @@
     init();
   }
 })();
-      
