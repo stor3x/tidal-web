@@ -1,0 +1,35 @@
+{
+  "name": "tidal-tizenbrew",
+  "version": "0.1.0",
+  "description": "TV-remote friendly wrapper for the TIDAL web player on Samsung Tizen, loaded through TizenBrew.",
+  "main": "mods/tidal.js",
+  "packageType": "mods",
+  "appName": "TIDAL",
+  "websiteURL": "https://listen.tidal.com/",
+  "keys": [
+    "MediaPlay",
+    "MediaPause",
+    "MediaPlayPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward",
+    "MediaTrackPrevious",
+    "MediaTrackNext",
+    "ColorF0Red",
+    "ColorF1Green",
+    "ColorF2Yellow",
+    "ColorF3Blue"
+  ],
+  "files": [
+    "package.json",
+    "mods/tidal.js",
+    "README.md"
+  ],
+  "keywords": [
+    "tizenbrew",
+    "tizen",
+    "samsung",
+    "tidal"
+  ],
+  "license": "MIT"
+}
